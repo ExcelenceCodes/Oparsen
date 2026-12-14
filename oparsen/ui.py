@@ -448,7 +448,8 @@ class Window(QMainWindow):
         self.pool = QThreadPool(); self.pool.setMaxThreadCount(1)
         self.job, self.x, self.sr = None, np.zeros(0, np.float32), 24000
         self.undo, self.redo, self.busy_off = [], [], []
-        self.setWindowTitle("Oparsen")
+        self.setWindowTitle("Oparsen : Windows Version 1.0.0.2026 . 90Smarter . Untitled")
+        self.current_file = None
         self.setMinimumSize(640, 440)
         self.setAcceptDrops(True)
         self.settings = QSettings("Oparsen", "Oparsen")
@@ -541,6 +542,7 @@ class Window(QMainWindow):
                          ("Ctrl+Y", lambda: self.swap(self.redo, self.undo)), ("Ctrl+E", self.export)]:
             QShortcut(QKeySequence(keys), self, activated=lambda f=fn: self.job or f())
         self.text.textChanged.connect(self.update_estimate)
+        self.text.textChanged.connect(self.update_title)
         self.speed.valueChanged.connect(self.update_estimate)
         self.voice.currentTextChanged.connect(self.update_estimate)
         if (draft := self.settings.value("draft/text", "")):
@@ -588,6 +590,9 @@ class Window(QMainWindow):
         h.addAction(qta.icon("fa5s.balance-scale", color="#e4e4e7"), "Legal & Licenses…", self.show_legal)
         h.addAction(qta.icon("fa5s.info-circle", color="#e4e4e7"), "About Oparsen", self.show_about)
 
+        ai = mb.addMenu("AI")
+        ai.addAction(qta.icon("fa5s.robot", color="#60a5fa"), "Copy AI Instructions", self.copy_ai_instructions)
+
     def button(self, label, icon, fn, lock=False, primary=False, tooltip=""):
         b = QPushButton(qta.icon(icon, color="#ffffff" if primary else "#e4e4e7"), label)
         b.setIconSize(QSize(14, 14))
@@ -613,6 +618,14 @@ class Window(QMainWindow):
         self.store.delete_recent(row)
         self.refresh_history()
 
+    def update_title(self):
+        if self.current_file:
+            label = Path(self.current_file).name
+        else:
+            lines = [ln.strip() for ln in self.text.toPlainText().splitlines() if ln.strip()]
+            label = (lines[0][:36] + "…") if lines and len(lines[0]) > 36 else (lines[0] if lines else "Untitled")
+        self.setWindowTitle(f"Oparsen : Windows Version 1.0.0.2026 . 90Smarter . {label}")
+
     def save_script(self, path=None):
         import json
         if not path:
@@ -620,6 +633,7 @@ class Window(QMainWindow):
         if not path: return
         data = {"text": self.text.toPlainText(), "voice": self.voice.currentText(), "speed": self.speed.value()}
         Path(path).write_text(json.dumps(data, indent=2), encoding="utf-8")
+        self.current_file = path; self.update_title()
         self.statusBar().showMessage(f"Saved project {Path(path).name}")
 
     def open_script(self, path=None):
@@ -629,9 +643,11 @@ class Window(QMainWindow):
         if not path: return
         try:
             data = json.loads(Path(path).read_text(encoding="utf-8"))
+            self.current_file = path
             self.text.setPlainText(data.get("text", ""))
             if data.get("voice"): self.voice.setCurrentText(data["voice"])
             if data.get("speed"): self.speed.setValue(float(data["speed"]))
+            self.update_title()
             self.statusBar().showMessage(f"Loaded project {Path(path).name}")
         except Exception as e:
             AlertDialog.show_msg(self, "Oparsen", f"Could not open project: {e}", "error")
@@ -693,6 +709,30 @@ class Window(QMainWindow):
             c = self.text.textCursor()
             c.setPosition(start); c.setPosition(end, c.MoveMode.KeepAnchor)
             c.insertText(new_tag)
+
+    def copy_ai_instructions(self):
+        doc = (
+            "You are writing a multi-voice speech script for Oparsen (Kokoro TTS).\n"
+            "Follow these exact markup rules:\n\n"
+            "1. VOICE BLOCKS (multi-voice & speed 0.5x–2.0x):\n"
+            "   [voice: af_heart, speed: 1.0x]\n"
+            "   Your spoken text here.\n"
+            "   [end:voice:af_heart]\n\n"
+            "   Common voices: af_heart, af_bella, af_alloy, af_nicole, am_adam, am_michael, "
+            "bf_emma, bf_isabella, bm_george, bm_lewis.\n\n"
+            "2. EMOTION & DELIVERY TAGS:\n"
+            "   [excited], [cheerful], [laugh], [whisper], [sad], [angry], "
+            "[sarcastic], [humorous], [calm], [dramatic], [normal]\n\n"
+            "3. PAUSES & BREATHS:\n"
+            "   [pause 0.5s], [pause 1.0s], [break 0.8s], [sigh], [gasp]\n\n"
+            "4. BEST PRACTICES:\n"
+            "   - Put each speaker's [voice: ...] block on its own lines.\n"
+            "   - Use [pause Xs] between dramatic beats.\n"
+            "   - Keep sentences natural and punctuated for clear prosody.\n"
+        )
+        QApplication.clipboard().setText(doc)
+        self.statusBar().showMessage("AI instructions copied to clipboard.")
+        AlertDialog.show_msg(self, "AI Instructions", "Oparsen AI script-writing instructions copied to clipboard!", "info")
 
     def show_legal(self):
         dlg = QDialog(self); dlg.setWindowTitle("Legal & Licenses"); dlg.setFixedSize(480, 340)
@@ -850,7 +890,10 @@ class Window(QMainWindow):
             AlertDialog.show_msg(self, "Oparsen", f"Could not open that file: {e}", "error")
 
     def export(self):
-        path, _ = QFileDialog.getSaveFileName(self, "Export", str(home() / "exports/speech.mp3"),
+        clean = re.sub(r"\[[^\[\]]+\]", " ", self.text.toPlainText()).strip()
+        first = next((ln.strip() for ln in clean.splitlines() if ln.strip()), "speech")
+        safe = re.sub(r'[\\/:*?"<>|]+', "", first)[:40].strip() or "speech"
+        path, _ = QFileDialog.getSaveFileName(self, "Export", str(home() / f"exports/{safe}.mp3"),
                                               "Audio (*.mp3 *.wav *.flac *.ogg *.m4a);;Oparsen Project (*.orps)")
         if not path: return
         if path.lower().endswith(".orps"):
