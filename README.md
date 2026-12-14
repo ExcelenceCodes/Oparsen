@@ -17,7 +17,7 @@ Built with Kokoro TTS, Python and PyQt6.
 Requires Python 3.12 and Git.
 
 ```
-git clone https://github.com/YOUR-USERNAME/oparsen.git
+git clone https://github.com/ExcelenceCodes/oparsen.git
 cd oparsen
 py -3.12 -m venv venv
 venv\Scripts\activate
