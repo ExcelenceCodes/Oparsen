@@ -1,0 +1,11 @@
+PyQt6
+pyqtgraph
+qtawesome
+numpy
+soundfile
+sounddevice
+pyloudnorm
+imageio-ffmpeg
+kokoro-onnx
+onnxruntime
+pyinstaller
